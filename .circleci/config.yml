@@ -22,6 +22,8 @@ executors:
   default_nix_devenv:
     docker:
       - image: nixos/nix:2.21.1
+        environment:
+          PATH: /root/.nix-profile/bin:/nix/var/nix/profiles/default/bin:/nix/var/nix/profiles/default/sbin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
     working_directory: /opt/qlc
     environment:
       CARGO_HOME: /opt/qlc/.cargo
