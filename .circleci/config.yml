@@ -52,6 +52,9 @@ jobs:
   static_analysis:
     executor: default_nix_devenv
     steps:
+      - run:
+          name: Linking CA bundle for checkout
+          command: mkdir -p /etc/ssl/certs && ln -sf "$NIX_SSL_CERT_FILE" /etc/ssl/certs/ca-certificates.crt
       - checkout
       - configure_nix
       - run:
