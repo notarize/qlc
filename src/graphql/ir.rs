@@ -1,13 +1,12 @@
 use super::ParsedTextType;
-use crate::cli::{similar_help_suggestions, PrintableMessage};
+use crate::cli::{PrintableMessage, similar_help_suggestions};
 use crate::graphql::schema;
 use crate::graphql::schema::field as schema_field;
 use crate::graphql::variable;
-use graphql_parser::query as parsed_query;
 use graphql_parser::Pos;
-use std::collections::hash_map::Entry;
+use graphql_parser::query as parsed_query;
 use std::collections::HashMap;
-use std::convert::{TryFrom, TryInto};
+use std::collections::hash_map::Entry;
 use std::path::Path;
 
 #[derive(Debug)]
@@ -41,12 +40,16 @@ impl From<(&str, &Path, Warning)> for PrintableMessage {
                     possible_types.join("`, `"),
                 )),
             ),
-            Warning::DeprecatedFieldUse { position, field_name, parent_type_name } => PrintableMessage::new_compile_warning(
+            Warning::DeprecatedFieldUse {
+                position,
+                field_name,
+                parent_type_name,
+            } => PrintableMessage::new_compile_warning(
                 &format!("use of deprecated field `{field_name}` on type `{parent_type_name}`"),
                 file_path,
                 contents,
                 &position,
-                None
+                None,
             ),
         }
     }
@@ -60,15 +63,15 @@ pub enum ForeignFragmentJumpState {
 }
 
 impl ForeignFragmentJumpState {
-    fn is_fully_jumped(&self) -> bool {
+    fn is_fully_jumped(self) -> bool {
         matches!(self, ForeignFragmentJumpState::FullyJumped)
     }
 
-    fn is_local(&self) -> bool {
+    fn is_local(self) -> bool {
         matches!(self, ForeignFragmentJumpState::RootLocal)
     }
 
-    fn jump_inline_one_level(&self) -> Self {
+    fn jump_inline_one_level(self) -> Self {
         if self.is_local() {
             ForeignFragmentJumpState::RootLocal
         } else {
@@ -76,7 +79,7 @@ impl ForeignFragmentJumpState {
         }
     }
 
-    fn jump_foreigin_one_level(&self) -> Self {
+    fn jump_foreigin_one_level(self) -> Self {
         if self.is_local() {
             ForeignFragmentJumpState::JustChanged
         } else {
@@ -131,22 +134,28 @@ impl From<(&str, &Path, Error)> for PrintableMessage {
                     file_path,
                     contents,
                     &position,
-                    Some(&format!("This fragment name doesn't appear to be in scope.{extra}")),
+                    Some(&format!(
+                        "This fragment name doesn't appear to be in scope.{extra}"
+                    )),
                 )
             }
-            Error::MissingTypeConditionOnInlineFragment(position) => PrintableMessage::new_compile_error(
-                "fragment missing type condition on inline fragment",
-                file_path,
-                contents,
-                &position,
-                Some("Fragments must specify a type they can be spread on."),
-            ),
+            Error::MissingTypeConditionOnInlineFragment(position) => {
+                PrintableMessage::new_compile_error(
+                    "fragment missing type condition on inline fragment",
+                    file_path,
+                    contents,
+                    &position,
+                    Some("Fragments must specify a type they can be spread on."),
+                )
+            }
             Error::SelectionSetOnWrongType(name, position) => PrintableMessage::new_compile_error(
                 &format!("unexpected selection on field of type `{name}`"),
                 file_path,
                 contents,
                 &position,
-                Some("This field is not a complex type with selections. Did you accidentally place the curlies on this field?"),
+                Some(
+                    "This field is not a complex type with selections. Did you accidentally place the curlies on this field?",
+                ),
             ),
             Error::MissingSelectionSetOnType(name, position) => {
                 PrintableMessage::new_compile_error(
@@ -154,7 +163,9 @@ impl From<(&str, &Path, Error)> for PrintableMessage {
                     file_path,
                     contents,
                     &position,
-                    Some("This is a complex type, and it is improper GraphQL to not have at least one sub field selection."),
+                    Some(
+                        "This is a complex type, and it is improper GraphQL to not have at least one sub field selection.",
+                    ),
                 )
             }
             Error::UnknownField {
@@ -163,7 +174,8 @@ impl From<(&str, &Path, Error)> for PrintableMessage {
                 position,
                 possible_field_names,
             } => {
-                let extra = similar_help_suggestions(&field_name, possible_field_names.into_iter()).unwrap_or_default();
+                let extra = similar_help_suggestions(&field_name, possible_field_names.into_iter())
+                    .unwrap_or_default();
                 PrintableMessage::new_compile_error(
                     &format!("unknown field `{field_name}`"),
                     file_path,
@@ -172,27 +184,27 @@ impl From<(&str, &Path, Error)> for PrintableMessage {
                     Some(&format!("Check the fields of `{parent_type_name}`.{extra}")),
                 )
             }
-            Error::Variable(var_error) => {
-                PrintableMessage::from((contents, file_path, var_error))
-            }
-            Error::MissingType(type_name) => PrintableMessage::new_simple_program_error(
-                &format!("failed lookup of type `{type_name}`"),
-            ),
-            Error::InputObjectOnSelection { type_name, field_name } => {
-                PrintableMessage::new_simple_program_error(
-                    &format!("unexpectedly traversing field `{field_name}` with input object type `{type_name}`")
-                )
-            }
+            Error::Variable(var_error) => PrintableMessage::from((contents, file_path, var_error)),
+            Error::MissingType(type_name) => PrintableMessage::new_simple_program_error(&format!(
+                "failed lookup of type `{type_name}`"
+            )),
+            Error::InputObjectOnSelection {
+                type_name,
+                field_name,
+            } => PrintableMessage::new_simple_program_error(&format!(
+                "unexpectedly traversing field `{field_name}` with input object type `{type_name}`"
+            )),
             Error::UnexpectedComplexTravseral(type_name) => {
-                PrintableMessage::new_simple_program_error(
-                    &format!("unexpectedly traversing a terminal of type `{type_name}`"),
-                )
+                PrintableMessage::new_simple_program_error(&format!(
+                    "unexpectedly traversing a terminal of type `{type_name}`"
+                ))
             }
-            Error::MixedTerminalAndComplexFields { complex_type_name, terminal_type_name } => {
-                PrintableMessage::new_simple_program_error(
-                    &format!("unexpectedly attempting merge of complex type `{complex_type_name}` and terminal type `{terminal_type_name}`."),
-                )
-            }
+            Error::MixedTerminalAndComplexFields {
+                complex_type_name,
+                terminal_type_name,
+            } => PrintableMessage::new_simple_program_error(&format!(
+                "unexpectedly attempting merge of complex type `{complex_type_name}` and terminal type `{terminal_type_name}`."
+            )),
         }
     }
 }
@@ -210,7 +222,7 @@ pub struct CompileContext<'a, 'b> {
     warnings: std::cell::RefCell<Vec<Warning>>,
 }
 
-impl<'a, 'b> CompileContext<'a, 'b> {
+impl CompileContext<'_, '_> {
     fn push_warning(&self, warning: Warning) {
         self.warnings.borrow_mut().push(warning);
     }
@@ -257,7 +269,7 @@ impl<'a> UniqueFields<'a> {
     }
 
     fn extend_from(&mut self, other: UniqueFields<'a>) -> Result<()> {
-        for ((alias, name), (field, traversal)) in other.collection.into_iter() {
+        for ((alias, name), (field, traversal)) in other.collection {
             self.insert(alias, name, field, traversal)?;
         }
         Ok(())
@@ -307,10 +319,10 @@ struct ComplexTraversal<'a> {
     concrete_objects: HashMap<&'a str, UniqueFields<'a>>,
 }
 
-impl<'a, 'b> ComplexTraversal<'a> {
+impl<'a> ComplexTraversal<'a> {
     fn clone_for_type_spread(
         &self,
-        context: &'a CompileContext<'a, 'b>,
+        context: &'a CompileContext<'a, '_>,
         spread_type_name: &'a str,
         position: Pos,
         jump_state: ForeignFragmentJumpState,
@@ -324,7 +336,7 @@ impl<'a, 'b> ComplexTraversal<'a> {
                     possible_types: self
                         .concrete_objects
                         .keys()
-                        .map(|key| key.to_string())
+                        .map(ToString::to_string)
                         .collect(),
                     spread_type_name: spread_type_name.to_string(),
                 });
@@ -365,9 +377,9 @@ impl<'a, 'b> ComplexTraversal<'a> {
     }
 
     fn extend_from(&mut self, other: Self) -> Result<()> {
-        for (type_name, other_uniques) in other.concrete_objects.into_iter() {
+        for (type_name, other_uniques) in other.concrete_objects {
             if let Some(uniques) = self.concrete_objects.get_mut(type_name) {
-                uniques.extend_from(other_uniques.clone())?;
+                uniques.extend_from(other_uniques)?;
             }
         }
         Ok(())
@@ -436,7 +448,7 @@ enum FieldTraversal<'a> {
     Complex(ComplexTraversal<'a>),
 }
 
-impl<'a> FieldTraversal<'a> {
+impl FieldTraversal<'_> {
     fn extend_from(&mut self, other: Self) -> Result<()> {
         match self {
             Self::Complex(self_complex) => match other {
@@ -512,10 +524,10 @@ pub struct Operation<'a> {
     pub kind: OperationKind,
 }
 
-impl<'a, 'b> Operation<'a> {
+impl<'a> Operation<'a> {
     pub fn compile(
         definition: &'a parsed_query::Definition<'a, ParsedTextType>,
-        schema: &'b schema::Schema,
+        schema: &schema::Schema,
         imported_fragments: ImportedFragments<'a>,
         show_deprecation_warnings: bool,
     ) -> OperationResult<'a> {
@@ -608,10 +620,7 @@ fn build_from_operation<'a>(
     let mut parent = ComplexTraversal::try_from((context, op_type_name, position))?;
     collect_fields_from_selection_set(context, selection_set, &mut parent, jump_state)?;
     Ok(Operation {
-        name: op_name
-            .as_ref()
-            .cloned()
-            .unwrap_or_else(|| fallback_name.to_string()),
+        name: op_name.clone().unwrap_or_else(|| fallback_name.to_string()),
         collection: parent.try_into()?,
         variables: variable::try_build_variable_ir(context, var_defs).map_err(Error::Variable)?,
         kind: OperationKind::from(op_type_name),
@@ -658,26 +667,26 @@ fn insert_field<'a, 'b>(
     let field = traversal.fields_lookup.get(name).ok_or_else(|| {
         vec![Error::UnknownField {
             parent_type_name: traversal.type_name.to_string(),
-            field_name: name.to_string(),
+            field_name: name.clone(),
             position: selection_field.position,
             possible_field_names: traversal.fields_lookup.keys().cloned().collect(),
         }]
     })?;
     let has_no_sub_selections = selection_field.selection_set.items.is_empty();
     let is_complex = field.type_description.is_complex();
-    let field_type_name = &field.type_description.reveal_concrete().name[..];
+    let field_type_name = field.type_description.reveal_concrete().name.as_str();
     match (has_no_sub_selections, is_complex) {
         (true, true) => {
             return Err(vec![Error::MissingSelectionSetOnType(
                 field_type_name.to_string(),
                 selection_field.position,
-            )])
+            )]);
         }
         (false, false) => {
             return Err(vec![Error::SelectionSetOnWrongType(
                 field_type_name.to_string(),
                 selection_field.position,
-            )])
+            )]);
         }
         (true, false) => {
             let terminal = TerminalTraversal::from(field_type_name);
@@ -694,12 +703,12 @@ fn insert_field<'a, 'b>(
             )?;
             traversal.insert_complex(alias, field_type_name, field, sub_parent)?;
         }
-    };
+    }
 
     if context.show_deprecation_warnings && field.deprecated && jump_state.is_local() {
         context.push_warning(Warning::DeprecatedFieldUse {
             position: selection_field.position,
-            field_name: field.name.to_string(),
+            field_name: field.name.clone(),
             parent_type_name: traversal.type_name.to_string(),
         });
     }
@@ -726,8 +735,8 @@ fn collect_fields_from_selection_set<'a, 'b>(
                 continue;
             }
             parsed_query::Selection::InlineFragment(fragment_def) => {
-                match fragment_def.type_condition {
-                    Some(parsed_query::TypeCondition::On(ref type_name)) => (
+                match &fragment_def.type_condition {
+                    Some(parsed_query::TypeCondition::On(type_name)) => (
                         type_name,
                         fragment_def.position,
                         &fragment_def.selection_set,
@@ -744,8 +753,8 @@ fn collect_fields_from_selection_set<'a, 'b>(
             parsed_query::Selection::FragmentSpread(spread) => {
                 match context.imported_fragments.get(&spread.fragment_name) {
                     Some(fragment_def) => {
-                        let parsed_query::TypeCondition::On(ref type_name) =
-                            fragment_def.type_condition;
+                        let parsed_query::TypeCondition::On(type_name) =
+                            &fragment_def.type_condition;
                         (
                             type_name,
                             spread.position,
@@ -786,7 +795,7 @@ fn collect_fields_from_selection_set<'a, 'b>(
             &mut sub_parent,
             new_jump_state,
         ) {
-            Ok(_) => {
+            Ok(()) => {
                 complex_parent.extend_from(sub_parent)?;
             }
             Err(sub_messages) => {

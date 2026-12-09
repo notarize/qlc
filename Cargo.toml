@@ -2,7 +2,8 @@
 name = "qlc"
 version = "4.2.0"
 authors = ["Eric Kim-Butler <eric.butler@notarize.com>"]
-edition = "2021"
+edition = "2024"
+rust-version = "1.88"
 license = "MIT"
 autotests = false
 
@@ -13,18 +14,20 @@ split-debuginfo = "unpacked"
 name = "qlc"
 path = "tests/mod.rs"
 
+[lints.rust]
+rust_2018_idioms = { level = "deny", priority = -1 }
+
 [dependencies]
-colored = "2"
-strsim = "0.10"
+colored = "3"
+strsim = "0.11"
 crossbeam-channel = "0.5"
 graphql-parser = "0.4"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-clap = { version = "4", features = ["default", "cargo", "derive"] }
-num_cpus = "1"
+clap = { version = "4", features = ["derive"] }
 
 [dev-dependencies]
 assert_cmd = "2"
 predicates = "3"
 assert_fs = "1"
-globwalk = "0.8"
+globwalk = "0.9"

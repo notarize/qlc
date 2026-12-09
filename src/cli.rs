@@ -1,11 +1,12 @@
 use crate::graphql::BottomTypeConfig;
 use clap::Parser;
-use colored::{control, Colorize};
+use colored::{Colorize, control};
 use graphql_parser::Pos;
 use serde::Deserialize;
 use std::fmt;
 use std::fs::File;
 use std::io::{BufReader, Error as IOError};
+use std::num::NonZero;
 use std::path::{Path, PathBuf};
 use strsim::generic_damerau_levenshtein;
 
@@ -72,30 +73,25 @@ impl LocationInformation {
         let indent_spaces = " ".repeat(self.line_number_digits() + 1);
         write!(
             f,
-            "\n{}{}\n{} {} {}\n",
-            indent_spaces,
-            bar,
+            "\n{indent_spaces}{bar}\n{} {bar} {}\n",
             self.line_number.blue(),
-            bar,
             self.line
         )?;
         match self.column_number {
-            None => write!(f, "{} {}", indent_spaces, bar),
+            None => write!(f, "{indent_spaces} {bar}"),
             Some(column_number) => {
                 let column_spaces = " ".repeat(column_number - 1);
                 let arrow = colorize("^");
-                write!(f, "{}{} {}{}", indent_spaces, bar, column_spaces, arrow)
+                write!(f, "{indent_spaces}{bar} {column_spaces}{arrow}")
             }
         }?;
-        match self.help_text {
+        match &self.help_text {
             None => Ok(()),
-            Some(ref text) => write!(
+            Some(text) => write!(
                 f,
-                "\n{}{} {} {}",
-                indent_spaces,
+                "\n{indent_spaces}{} {} {text}",
                 "=".blue(),
                 "help:".green(),
-                text,
             ),
         }
     }
@@ -114,9 +110,9 @@ impl SourceInformation {
         colorize: impl Fn(&str) -> colored::ColoredString,
     ) -> fmt::Result {
         let loc_ref = self.location.as_ref();
-        let indent_spaces = " ".repeat(loc_ref.map(|loc| loc.line_number_digits()).unwrap_or(2));
+        let indent_spaces = " ".repeat(loc_ref.map_or(2, LocationInformation::line_number_digits));
         let file_name = self.file_path.display();
-        write!(f, "\n{}{} {}", indent_spaces, "-->".blue(), file_name)?;
+        write!(f, "\n{indent_spaces}{} {file_name}", "-->".blue())?;
         match loc_ref {
             None => Ok(()),
             Some(loc) => {
@@ -146,8 +142,8 @@ impl fmt::Display for PrintableMessage {
             MessageLevel::ProgramError => "program error".red(),
         };
         write!(f, "{}{} {}", header.bold(), ":".bold(), self.message.bold())?;
-        match self.source_information {
-            Some(ref info) => info.fmt_file(f, colorize),
+        match &self.source_information {
+            Some(info) => info.fmt_file(f, colorize),
             None => Ok(()),
         }
     }
@@ -332,24 +328,17 @@ struct CliArgs {
 
 /// User configured configuration from configuration file, if it exists
 #[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase")]
 struct ConfigFileMatches {
-    #[serde(rename(deserialize = "schemaFile"))]
+    #[serde(rename = "schemaFile")]
     schema_path: Option<PathBuf>,
-    #[serde(rename(deserialize = "useCustomScalars"))]
     use_custom_scalars: Option<bool>,
-    #[serde(rename(deserialize = "disableReadonlyTypes"))]
     disable_readonly_types: Option<bool>,
-    #[serde(rename(deserialize = "customScalarPrefix"))]
     custom_scalar_prefix: Option<String>,
-    #[serde(rename(deserialize = "numThreads"))]
     num_threads: Option<usize>,
-    #[serde(rename(deserialize = "showDeprecationWarnings"))]
     show_deprecation_warnings: Option<bool>,
-    #[serde(rename(deserialize = "rootDirImportPrefix"))]
     root_dir_import_prefix: Option<String>,
-    #[serde(rename(deserialize = "globalTypesModuleName"))]
     global_types_module_name: Option<String>,
-    #[serde(rename(deserialize = "typedGraphqlDocumentnodeModuleName"))]
     typed_graphql_documentnode_module_name: Option<String>,
 }
 
@@ -415,9 +404,7 @@ impl RuntimeConfig {
         }
 
         let config_file_args = ConfigFileMatches::from_file_parse(cli_args.config_file.as_deref())
-            .unwrap_or_else(|config_error_message| {
-                print_exit_info(vec![config_error_message]);
-            });
+            .unwrap_or_else(|config_error_message| print_exit_info(vec![config_error_message]));
 
         let root_dir = cli_args.root_dir.unwrap_or_else(|| PathBuf::from("."));
         let schema_path = cli_args
@@ -442,7 +429,11 @@ impl RuntimeConfig {
             number_threads: cli_args
                 .num_threads
                 .or(config_file_args.num_threads)
-                .unwrap_or_else(|| std::cmp::min(num_cpus::get(), 8)),
+                .unwrap_or_else(|| {
+                    std::thread::available_parallelism()
+                        .map_or(1, NonZero::get)
+                        .min(8)
+                }),
             root_dir_import_prefix: cli_args
                 .root_dir_import_prefix
                 .or(config_file_args.root_dir_import_prefix),
@@ -502,10 +493,10 @@ pub fn similar_help_suggestions(
     comparison_name: &str,
     possible_names: impl Iterator<Item = String>,
 ) -> Option<String> {
-    let comparison_name = comparison_name.as_ref();
+    let comparison_name = comparison_name.as_bytes();
     let similar_names: Vec<_> = possible_names
         .filter(|possible_field_name| {
-            generic_damerau_levenshtein(comparison_name, possible_field_name.as_ref()) < 3
+            generic_damerau_levenshtein(comparison_name, possible_field_name.as_bytes()) < 3
         })
         .collect();
     if similar_names.is_empty() {
@@ -531,7 +522,7 @@ pub fn print_exit_info(exit_info: impl ExitInformation) -> ! {
                 error_count += 1;
             }
         }
-        println!("{}\n", msg);
+        println!("{msg}\n");
     }
     let has_errors = error_count > 0;
     if has_errors {
