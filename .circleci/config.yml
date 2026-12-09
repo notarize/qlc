@@ -28,7 +28,7 @@ executors:
 
   cross_compiling_host:
     docker:
-      - image: notarize/cross-rust:1.73.0-bookworm
+      - image: notarize/cross-rust:1.99.1-bookworm
     working_directory: /opt/qlc
     environment:
       CARGO_HOME: /opt/qlc/.cargo
