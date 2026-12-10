@@ -2,9 +2,8 @@ use super::ParsedTextType;
 use crate::cli::PrintableMessage;
 use crate::graphql::ir::CompileContext;
 use crate::graphql::schema::field as schema_field;
-use graphql_parser::query as parsed_query;
 use graphql_parser::Pos;
-use std::convert::TryFrom;
+use graphql_parser::query as parsed_query;
 use std::path::Path;
 
 #[derive(Debug)]
@@ -26,21 +25,23 @@ pub enum VariableType<'a> {
     Custom(&'a str),
 }
 
-impl<'a, 'b, 'c> TryFrom<(&'a CompileContext<'a, 'b>, &'c str, Pos)> for VariableType<'c> {
+impl<'a, 'c> TryFrom<(&'a CompileContext<'a, '_>, &'c str, Pos)> for VariableType<'c> {
     type Error = Error;
-    fn try_from(from: (&'a CompileContext<'a, 'b>, &'c str, Pos)) -> Result<Self> {
-        let var = match from.1 {
+    fn try_from(
+        (context, type_name, position): (&'a CompileContext<'a, '_>, &'c str, Pos),
+    ) -> Result<Self> {
+        let var = match type_name {
             "ID" => VariableType::Id,
             "String" => VariableType::String,
             "Float" => VariableType::Float,
             "Int" => VariableType::Int,
             "Boolean" => VariableType::Boolean,
-            custom_type_name => match from.0.schema.get_type_for_name(custom_type_name) {
+            custom_type_name => match context.schema.get_type_for_name(custom_type_name) {
                 None => {
                     return Err(Error::UnknownCustomeVariableType(
                         custom_type_name.to_string(),
-                        from.2,
-                    ))
+                        position,
+                    ));
                 }
                 Some(_) => VariableType::Custom(custom_type_name),
             },
@@ -68,7 +69,7 @@ impl From<(&str, &Path, Error)> for PrintableMessage {
                     contents,
                     &position,
                     Some(
-                        "This is most likely a bug in QLC or some unsupported variable type. Please report a bug!"
+                        "This is most likely a bug in QLC or some unsupported variable type. Please report a bug!",
                     ),
                 )
             }
@@ -77,9 +78,7 @@ impl From<(&str, &Path, Error)> for PrintableMessage {
                 file_path,
                 contents,
                 &position,
-                Some(
-                    "QLC does not support lists of lists as variable types"
-                ),
+                Some("QLC does not support lists of lists as variable types"),
             ),
         }
     }
@@ -121,9 +120,9 @@ fn unwrap_var_def<'a>(
             parsed_query::Type::NamedType(name) => (schema_field::FieldTypeModifier::None, name),
             parsed_query::Type::NonNullType(_) => {
                 return Err(Error::UnprocessableVariableType(
-                    var_def.name.to_string(),
+                    var_def.name.clone(),
                     var_def.position,
-                ))
+                ));
             }
             parsed_query::Type::ListType(inner_type) => match inner_type.as_ref() {
                 parsed_query::Type::NamedType(name) => {
@@ -135,25 +134,25 @@ fn unwrap_var_def<'a>(
                     }
                     _ => {
                         return Err(Error::UnprocessableVariableType(
-                            var_def.name.to_string(),
+                            var_def.name.clone(),
                             var_def.position,
-                        ))
+                        ));
                     }
                 },
                 parsed_query::Type::ListType(_) => {
                     return Err(Error::ListOfListNotSupported(
-                        var_def.name.to_string(),
+                        var_def.name.clone(),
                         var_def.position,
-                    ))
+                    ));
                 }
             },
         },
         parsed_query::Type::ListType(inner_list) => match inner_list.as_ref() {
             parsed_query::Type::ListType(_) => {
                 return Err(Error::ListOfListNotSupported(
-                    var_def.name.to_string(),
+                    var_def.name.clone(),
                     var_def.position,
-                ))
+                ));
             }
             parsed_query::Type::NamedType(name) => (
                 schema_field::FieldTypeModifier::NullableListOfNullable,
@@ -165,9 +164,9 @@ fn unwrap_var_def<'a>(
                 }
                 _ => {
                     return Err(Error::UnprocessableVariableType(
-                        var_def.name.to_string(),
+                        var_def.name.clone(),
                         var_def.position,
-                    ))
+                    ));
                 }
             },
         },

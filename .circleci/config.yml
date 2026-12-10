@@ -22,13 +22,15 @@ executors:
   default_nix_devenv:
     docker:
       - image: nixos/nix:2.21.1
+        environment:
+          PATH: /root/.nix-profile/bin:/nix/var/nix/profiles/default/bin:/nix/var/nix/profiles/default/sbin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
     working_directory: /opt/qlc
     environment:
       CARGO_HOME: /opt/qlc/.cargo
 
   cross_compiling_host:
     docker:
-      - image: notarize/cross-rust:1.73.0-bookworm
+      - image: notarize/cross-rust:1.99.1-bookworm
     working_directory: /opt/qlc
     environment:
       CARGO_HOME: /opt/qlc/.cargo
@@ -50,6 +52,9 @@ jobs:
   static_analysis:
     executor: default_nix_devenv
     steps:
+      - run:
+          name: Linking CA bundle for checkout
+          command: mkdir -p /etc/ssl/certs && ln -sf "$NIX_SSL_CERT_FILE" /etc/ssl/certs/ca-certificates.crt
       - checkout
       - configure_nix
       - run:

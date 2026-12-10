@@ -3,8 +3,6 @@ use crate::typescript;
 use graphql_parser::query::{Definition, Document, FragmentDefinition, OperationDefinition};
 use schema::Schema;
 use std::collections::{HashMap, HashSet};
-use std::fs::File;
-use std::io::{BufReader, Read};
 use std::path::{Path, PathBuf};
 
 pub mod ir;
@@ -54,23 +52,17 @@ impl From<&RuntimeConfig> for CompileConfig {
 }
 
 fn read_graphql_file(path: &Path) -> Result<String, PrintableMessage> {
-    File::open(path)
-        .and_then(|file| {
-            let mut buf_reader = BufReader::new(file);
-            let mut contents = String::new();
-            buf_reader.read_to_string(&mut contents)?;
-            Ok(contents)
-        })
+    std::fs::read_to_string(path)
         .map_err(|io_error| PrintableMessage::new_compile_error_from_read_io_error(&io_error, path))
 }
 
 fn parse_graphql_file<'a>(
     contents: &'a str,
-    file_path: &'_ Path,
+    file_path: &Path,
 ) -> Result<Document<'a, ParsedTextType>, PrintableMessage> {
     let parsed = graphql_parser::parse_query(contents).map_err(|parse_error| {
         // TODO parse error has no line/column information
-        let mut error = PrintableMessage::new_simple_compile_error(&format!("{parse_error}"));
+        let mut error = PrintableMessage::new_simple_compile_error(&parse_error.to_string());
         error.with_source_information(file_path, None);
         error
     })?;
@@ -133,7 +125,7 @@ fn add_imported_fragments(
     let mut current_dir = current_file.to_owned();
     current_dir.pop();
     for (line_index, line) in current_file_contents.lines().enumerate() {
-        if line.is_empty() || line.trim().is_empty() {
+        if line.trim().is_empty() {
             continue;
         }
         let doesnt_start_with_import = !line.starts_with(IMPORT_START);
@@ -172,7 +164,7 @@ fn parse_foreign_fragments<'a>(
     messages: &mut Vec<PrintableMessage>,
 ) -> HashMap<String, FragmentDefinition<'a, ParsedTextType>> {
     let mut parsed_imported_fragments = HashMap::new();
-    for (other_path, (contents, location)) in imported_contents.iter() {
+    for (other_path, (contents, location)) in imported_contents {
         if let Ok(mut parsed) = parse_graphql_file(contents, other_path) {
             // We already know there is exactly one definition since read_graphql_file
             // throws away documents that contain more or less than one defintion.
@@ -230,9 +222,9 @@ pub fn compile_file(
             messages.extend(
                 ir_errors
                     .into_iter()
-                    .map(|ir_error| PrintableMessage::from((contents.as_ref(), path, ir_error)))
+                    .map(|ir_error| PrintableMessage::from((contents.as_str(), path, ir_error)))
                     .chain(warnings.into_iter().map(|ir_warning| {
-                        PrintableMessage::from((contents.as_ref(), path, ir_warning))
+                        PrintableMessage::from((contents.as_str(), path, ir_warning))
                     })),
             );
             return Err(messages);
@@ -242,7 +234,7 @@ pub fn compile_file(
     messages.extend(
         warnings
             .into_iter()
-            .map(|ir_warning| PrintableMessage::from((contents.as_ref(), path, ir_warning))),
+            .map(|ir_warning| PrintableMessage::from((contents.as_str(), path, ir_warning))),
     );
 
     let the_compile = match typescript::compile_ir(&op_ir, config, schema) {

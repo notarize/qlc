@@ -1,8 +1,8 @@
 use assert_cmd::assert::Assert;
 use assert_cmd::prelude::*;
 use assert_fs::prelude::*;
-use predicates::str as p_str;
 use predicates::Predicate;
+use predicates::str as p_str;
 use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -31,12 +31,12 @@ impl<'a, P: Predicate<str>> FixtureSaverPredicate<'a, P> {
     }
 }
 
-impl<'a, P: Predicate<str>> predicates::reflection::PredicateReflection
-    for FixtureSaverPredicate<'a, P>
+impl<P: Predicate<str>> predicates::reflection::PredicateReflection
+    for FixtureSaverPredicate<'_, P>
 {
 }
 
-impl<'a, P: Predicate<str>> Predicate<str> for FixtureSaverPredicate<'a, P> {
+impl<P: Predicate<str>> Predicate<str> for FixtureSaverPredicate<'_, P> {
     fn eval(&self, edit: &str) -> bool {
         if !self.wrapping_predicate.eval(edit) {
             let without_header = edit.strip_prefix(TS_FILE_HEADER).unwrap_or(edit);
@@ -48,7 +48,7 @@ impl<'a, P: Predicate<str>> Predicate<str> for FixtureSaverPredicate<'a, P> {
     }
 }
 
-impl<'a, P: Predicate<str>> std::fmt::Display for FixtureSaverPredicate<'a, P> {
+impl<P: Predicate<str>> std::fmt::Display for FixtureSaverPredicate<'_, P> {
     fn fmt(&self, _f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         panic!("FixtureSaverPredicate should never fail");
     }
@@ -128,7 +128,7 @@ impl TestCommandHarness {
         &mut self,
         fixture_directory_subpath: impl AsRef<Path>,
     ) -> &mut Self {
-        if let Some(ref path) = self.fixture_assert_directory {
+        if let Some(path) = &self.fixture_assert_directory {
             panic!(
                 "with_fixture_directory() can only be called once, already {}",
                 path.display(),
@@ -185,7 +185,7 @@ impl TestCommandHarness {
     }
 
     fn assert_fixture_outputs(&self) {
-        if let Some(ref fixture_directory_subpath) = self.fixture_assert_directory {
+        if let Some(fixture_directory_subpath) = &self.fixture_assert_directory {
             let full_fixture_directory_subpath =
                 &Path::new(FIXTURE_ROOT_PATH).join(fixture_directory_subpath);
             let walker = globwalk::GlobWalkerBuilder::from_patterns(

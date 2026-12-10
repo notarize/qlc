@@ -76,16 +76,16 @@ fn from_input_def_field_def(
     field_name: &str,
     field: &schema_field::Field,
 ) -> Result<String> {
-    let concrete = &field.type_description.reveal_concrete();
+    let concrete = field.type_description.reveal_concrete();
     let output = match &concrete.definition {
         schema_field::FieldTypeDefinition::Scalar(sc_type) => compile_scalar(config, sc_type),
-        schema_field::FieldTypeDefinition::Enum => concrete.name.to_string(),
-        schema_field::FieldTypeDefinition::InputObject => concrete.name.to_string(),
+        schema_field::FieldTypeDefinition::Enum => concrete.name.clone(),
+        schema_field::FieldTypeDefinition::InputObject => concrete.name.clone(),
         _ => {
             return Err(Error::InvalidFieldDef {
                 field_type_name: concrete.name.clone(),
                 field_name: field_name.to_string(),
-            })
+            });
         }
     };
     Ok(output)
@@ -99,7 +99,7 @@ fn input_def_from_type(
     // For test and file signature stability
     let mut sorted = input_type.fields.iter().collect::<Vec<_>>();
     sorted.sort_unstable_by_key(|item| item.0);
-    for (name, field) in sorted.into_iter() {
+    for (name, field) in sorted {
         let doc = compile_documentation(&field.documentation, field.deprecated, 2);
         let field_type = from_input_def_field_def(config, name, field)?;
         let ts_field = match field.type_description.type_modifiers().last() {
@@ -170,14 +170,14 @@ fn add_sub_input_object_field<'a>(
         schema_field::FieldTypeDefinition::InputObject => {
             let global_type = schema
                 .get_type_for_name(type_name)
-                .ok_or_else(|| Error::MissingType(type_name.to_string()))?;
+                .ok_or_else(|| Error::MissingType(type_name.clone()))?;
             name_to_type.insert(type_name, global_type);
             add_sub_input_objects(name_to_type, schema, global_type)?;
         }
         schema_field::FieldTypeDefinition::Enum => {
             let global_type = schema
                 .get_type_for_name(type_name)
-                .ok_or_else(|| Error::MissingType(type_name.to_string()))?;
+                .ok_or_else(|| Error::MissingType(type_name.clone()))?;
             name_to_type.insert(type_name, global_type);
         }
         schema_field::FieldTypeDefinition::Scalar(_) => {}
@@ -185,7 +185,7 @@ fn add_sub_input_object_field<'a>(
             return Err(Error::InvalidFieldDef {
                 field_type_name: type_name.clone(),
                 field_name: field_name.to_string(),
-            })
+            });
         }
     }
     Ok(())
@@ -201,7 +201,7 @@ fn global_types_from_names(
     for name in global_names {
         let global_type = schema
             .get_type_for_name(name)
-            .ok_or_else(|| Error::MissingType(name.to_string()))?;
+            .ok_or_else(|| Error::MissingType(name.clone()))?;
         add_sub_input_objects(&mut name_to_type, schema, global_type)?;
         name_to_type.insert(name, global_type);
     }
@@ -261,12 +261,12 @@ fn compile_documentation(
 
 fn compile_custom_scalar_name(
     config: &CompileConfig,
-    string_thing: impl std::string::ToString,
+    string_thing: impl std::fmt::Display,
 ) -> Typescript {
     match &config.bottom_type_config {
         BottomTypeConfig::DefaultBottomType => String::from("any"),
         BottomTypeConfig::RealName => string_thing.to_string(),
-        BottomTypeConfig::RealNameWithPrefix(s) => format!("{s}{}", string_thing.to_string()),
+        BottomTypeConfig::RealNameWithPrefix(s) => format!("{s}{string_thing}"),
     }
 }
 
@@ -380,13 +380,13 @@ fn type_definitions_from_complex_field_collection(
     let mut definitions = Vec::new();
     let mut names = Vec::new();
     let mut maybe_common_representative: Option<&ir::Complex> = None;
-    for possibility in collection.possibilities.iter() {
+    for possibility in &collection.possibilities {
         if repeated_possiblities.contains(&possibility.name[..]) {
             maybe_common_representative = Some(possibility);
             continue;
         }
         let possiblity_prop_path = format!("{main_type}_{}", possibility.name);
-        definitions.append(&mut type_definitions_from_complex_ir(
+        definitions.extend(type_definitions_from_complex_ir(
             config,
             global_types,
             possibility,
@@ -397,7 +397,7 @@ fn type_definitions_from_complex_field_collection(
 
     if let Some(common_representative) = maybe_common_representative {
         let smoosh_type_name = format!("{main_type}_$$other");
-        definitions.append(&mut type_definitions_from_smoosh_complex_ir(
+        definitions.extend(type_definitions_from_smoosh_complex_ir(
             config,
             global_types,
             common_representative,
@@ -413,7 +413,7 @@ fn type_definitions_from_complex_field_collection(
 fn type_definitions_from_complex_ir(
     config: &CompileConfig,
     global_types: &mut HashSet<String>,
-    complex_ir: &'_ ir::Complex,
+    complex_ir: &ir::Complex,
     prop_path: &str,
 ) -> Result<Vec<Typescript>> {
     let mut definitions = Vec::new();
@@ -475,7 +475,7 @@ fn compile_variable_type_name(
                 .get_type_for_name(name)
                 .ok_or_else(|| Error::MissingType(name.to_string()))?;
             match &global_type.definition {
-                schema::TypeDefinition::Scalar(_) => compile_custom_scalar_name(config, name),
+                schema::TypeDefinition::Scalar => compile_custom_scalar_name(config, name),
 
                 _ => {
                     global_types.insert((*name).to_string());
@@ -544,7 +544,7 @@ fn compile_imports(
             config.typed_graphql_documentnode_module_name
         )
     } else {
-        let mut sorted_names: Vec<&str> = used_globals.iter().map(|g| g.as_ref()).collect();
+        let mut sorted_names: Vec<&str> = used_globals.iter().map(String::as_str).collect();
         // For test and file signature stability
         sorted_names.sort_unstable();
         format!(

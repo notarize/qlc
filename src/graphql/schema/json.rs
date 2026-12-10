@@ -3,10 +3,10 @@ use serde::Deserialize;
 use std::io::Read;
 
 #[derive(Deserialize, Debug)]
+#[serde(rename_all = "camelCase")]
 pub struct FieldType {
     pub kind: String,
     pub name: Option<String>,
-    #[serde(rename(deserialize = "ofType"))]
     pub of_type: Option<Box<FieldType>>,
 }
 
@@ -14,9 +14,9 @@ pub struct FieldType {
 pub struct Field {
     pub name: String,
     pub description: Option<String>,
-    #[serde(rename(deserialize = "type"))]
+    #[serde(rename = "type")]
     pub type_information: FieldType,
-    #[serde(rename(deserialize = "isDeprecated"))]
+    #[serde(rename = "isDeprecated")]
     pub deprecated: Option<bool>,
 }
 
@@ -26,16 +26,14 @@ pub struct ComplexObjectDescription {
 }
 
 #[derive(Deserialize, Debug)]
+#[serde(rename_all = "camelCase")]
 pub struct Type {
     pub kind: String,
     pub name: String,
     pub description: Option<String>,
-    #[serde(rename(deserialize = "possibleTypes"))]
     pub possible_types: Option<Vec<ComplexObjectDescription>>,
-    #[serde(rename(deserialize = "inputFields"))]
     pub input_fields: Option<Vec<Field>>,
     pub fields: Option<Vec<Field>>,
-    #[serde(rename(deserialize = "enumValues"))]
     pub enum_values: Option<Vec<ComplexObjectDescription>>,
 }
 
@@ -53,7 +51,7 @@ impl Schema {
 
 #[derive(Deserialize)]
 struct Data {
-    #[serde(rename(deserialize = "__schema"))]
+    #[serde(rename = "__schema")]
     schema: Schema,
 }
 

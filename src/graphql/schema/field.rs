@@ -1,5 +1,4 @@
-use super::{json, Documentation, Error};
-use std::convert::{TryFrom, TryInto};
+use super::{Documentation, Error, json};
 
 #[derive(Debug, Clone)]
 pub enum ScalarType {
@@ -145,7 +144,7 @@ impl FieldTypeModifiers {
         &self.last
     }
 
-    pub fn rest_modifiers_iter(&self) -> impl Iterator<Item = &'_ FieldTypeModifier> {
+    pub fn rest_modifiers_iter(&self) -> impl Iterator<Item = &FieldTypeModifier> {
         self.rest.iter()
     }
 }
@@ -213,7 +212,7 @@ impl TryFrom<json::FieldType> for FieldType {
                     return Err(Error::UnknownType {
                         name,
                         kind: iter.kind,
-                    })
+                    });
                 }
             };
             let ModifierBuilder {
@@ -266,7 +265,7 @@ impl TryFrom<json::Field> for Field {
             name,
             documentation: description.map(|docs| {
                 docs.lines()
-                    .map(|line| line.trim())
+                    .map(str::trim)
                     .filter(|line| !line.is_empty())
                     .collect::<Vec<_>>()
                     .join("\n")

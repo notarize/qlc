@@ -1,6 +1,6 @@
 use super::cli::{ExitInformation, PrintableMessage, RuntimeConfig};
 use super::graphql::schema::Schema;
-use super::graphql::{compile_file, compile_global_types_file, CompileConfig};
+use super::graphql::{CompileConfig, compile_file, compile_global_types_file};
 use crossbeam_channel as channel;
 use std::collections::HashSet;
 use std::fs;
@@ -83,7 +83,7 @@ enum Work {
 }
 
 impl Work {
-    fn run_dir_entry(&self, path: &Path) -> Result<Vec<Work>, std::io::Error> {
+    fn run_dir_entry(path: &Path) -> std::io::Result<Vec<Work>> {
         let mut more_work = Vec::new();
         for io_entry in fs::read_dir(path)? {
             let entry = io_entry?;
@@ -92,7 +92,7 @@ impl Work {
                 more_work.push(Work::DirEntry(entry.path()));
             } else if file_type.is_file() {
                 let path = entry.path();
-                if path.extension().map_or(false, |x| x == "graphql") {
+                if path.extension().is_some_and(|x| x == "graphql") {
                     more_work.push(Work::GraphQl(path));
                 }
             }
@@ -102,8 +102,7 @@ impl Work {
 
     fn run(&self, config: &CompileConfig, schema: &Schema) -> WorkResult {
         match self {
-            Work::DirEntry(path) => self
-                .run_dir_entry(path)
+            Work::DirEntry(path) => Self::run_dir_entry(path)
                 .map(WorkResult::MoreWork)
                 .unwrap_or_else(|io_error| WorkResult::DirIoError(io_error, path.clone())),
             Work::GraphQl(path) => compile_file(path, config, schema)
@@ -130,7 +129,7 @@ struct Worker<'a> {
     rx: channel::Receiver<Message>,
 }
 
-impl<'a> Worker<'a> {
+impl Worker<'_> {
     fn run(mut self) -> WorkAggregateResult {
         while let Some(work) = self.pop_work() {
             match work.run(&self.pool.compile_config, &self.pool.schema) {
@@ -246,7 +245,7 @@ impl WorkerPool {
         }
     }
 
-    pub fn work(&self) -> impl ExitInformation {
+    pub fn work(&self) -> impl ExitInformation + use<> {
         let num_waiting = AtomicUsize::new(0);
         let num_quitting = AtomicUsize::new(0);
 

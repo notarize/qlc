@@ -1,7 +1,6 @@
 //! Produce consumable schema from introspection JSON
 use crate::cli::PrintableMessage;
 use std::collections::HashMap;
-use std::convert::TryFrom;
 use std::fs::File;
 use std::io::{BufReader, Read};
 use std::path::Path;
@@ -38,7 +37,6 @@ pub struct EnumType {
 
 #[derive(Debug)]
 pub struct InterfaceType {
-    pub name: String,
     pub fields: FieldsLookup,
     pub possible_types: Vec<String>,
 }
@@ -51,7 +49,6 @@ pub struct InputObjectType {
 
 #[derive(Debug)]
 pub struct UnionType {
-    pub name: String,
     pub possible_types: Vec<String>,
     pub fields: FieldsLookup,
 }
@@ -60,7 +57,7 @@ pub struct UnionType {
 pub enum TypeDefinition {
     Object(ObjectType),
     Enum(EnumType),
-    Scalar(String),
+    Scalar,
     Interface(InterfaceType),
     InputObject(InputObjectType),
     Union(UnionType),
@@ -135,14 +132,13 @@ impl TryFrom<json::Type> for Type {
                 };
                 TypeDefinition::Enum(enum_type)
             }
-            "SCALAR" => TypeDefinition::Scalar(name),
+            "SCALAR" => TypeDefinition::Scalar,
             "INTERFACE" => {
                 let json_fields =
                     fields.ok_or_else(|| Error::FieldsMissingForType(name.clone()))?;
                 let possible_types = flattened_complex_description(possible_types)
-                    .ok_or_else(|| Error::InterfaceMissingTypes(name.clone()))?;
+                    .ok_or(Error::InterfaceMissingTypes(name))?;
                 let interface_type = InterfaceType {
-                    name,
                     fields: get_fields_for_complex(json_fields, true)?,
                     possible_types,
                 };
@@ -159,11 +155,10 @@ impl TryFrom<json::Type> for Type {
             }
             "UNION" => {
                 let possible_types = flattened_complex_description(possible_types)
-                    .ok_or_else(|| Error::UnionMissingTypes(name.clone()))?;
+                    .ok_or(Error::UnionMissingTypes(name))?;
                 let mut fields = HashMap::with_capacity(1);
                 fields.insert("__typename".to_string(), field::Field::new_type_name());
                 let union_type = UnionType {
-                    name,
                     possible_types,
                     fields,
                 };
