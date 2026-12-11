@@ -1,5 +1,13 @@
 # Changelog
 
+## [4.2.1](https://github.com/notarize/qlc/compare/4.2.0...4.2.1)
+
+### Chores
+
+- Upgrade to Rust 1.99.1 and the 2024 edition
+- Upgrade dependencies
+- Add Nix development environment and cross-compilation
+
 ## [4.2.0](https://github.com/notarize/qlc/compare/4.1.0...4.2.0)
 
 ### Bugfixes
